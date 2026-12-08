@@ -185,30 +185,37 @@
                 gap: 12px;
                 padding: 12px 16px;
             }
-            header.main-header .flex.items-center.gap-4:first-child {
-                flex: 1;
+            header.main-header > .flex.items-center.gap-4:first-child {
+                flex: 1 1 100%;
+                gap: 10px;
             }
             header.main-header .flex.items-center.gap-4:first-child h1 {
                 font-size: 1rem;
+                line-height: 1.25;
+                overflow-wrap: anywhere;
             }
             header.main-header .flex.items-center.gap-4:first-child p {
                 font-size: 0.7rem;
+                line-height: 1.25;
             }
             header.main-header .flex.items-center.gap-4:first-child .w-12 {
                 width: 36px;
                 height: 36px;
             }
             .days-filter-container {
-                order: 4;
+                order: 3;
                 width: 100%;
-                justify-content: center;
+            }
+            .days-filter-container input {
+                flex: 1;
+                min-width: 0;
             }
             .days-filter-container span:first-child {
                 display: none;
             }
             .region-selector-container {
-                order: 3;
-                flex: 1 1 100%;
+                order: 1;
+                flex: 1 1 0;
             }
             .header-buttons {
                 order: 2;
@@ -241,7 +248,7 @@
             #sidebar.expanded {
                 transform: translateY(0);
             }
-            #sidebar-handle {
+            #sidebar #sidebar-handle {
                 display: flex;
             }
             #map {

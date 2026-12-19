@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rare Bird Alerts Privacy Policy</title>
+    <style>
+        body { max-width: 48rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.6 sans-serif; color: #20352b; background: #f2f4ec; }
+        a { color: #245c69; }
+    </style>
+</head>
+<body>
+    <main>
+        <h1>Rare Bird Alerts Privacy Policy</h1>
+        <p><strong>Draft:</strong> This policy describes the current web app. It needs a privacy contact and review of the final app-store build before submission.</p>
+        <h2>Information used by the app</h2>
+        <p>The app lets you enter an eBird API key and choose a region. It sends the key and selected region to eBird to request observations. If you click the map to find nearby hotspots, it sends the clicked map coordinates to eBird. These coordinates are the point you select, not necessarily your location.</p>
+        <p>The app requests bird images using species names from iNaturalist and loads images from URLs returned by that service. It loads map tiles from OpenStreetMap. These services, and their image hosts, receive network information such as your IP address and the requested content. Tile requests reveal the map areas you view.</p>
+        <p>The page also loads styles or fonts from unpkg, Cloudflare cdnjs, and Google Fonts. If a placeholder image is needed, it may request one from via.placeholder.com. These providers receive network information such as your IP address.</p>
+        <p>The app does not request device GPS location in the current web version. It displays observation details provided by eBird, which may include names and comments published with observations.</p>
+        <h2>Storage and deletion</h2>
+        <p>By default, the API key is held in the page's memory and is lost when the page is reloaded or closed. If you select "Save key on this browser", it is stored in browser local storage until you remove it or clear site data. Other scripts running on the same website origin may be able to read a saved key.</p>
+        <p>Use the key button and "Remove saved key from this browser" to delete a saved key. The app also stores the selected region and map theme in browser local storage; clear this site's data in your browser to remove these preferences. Clearing local data does not delete information retained by third-party services.</p>
+        <h2>Third-party handling</h2>
+        <p>Requests use HTTPS. The app sends requests directly to the services described above, whose own privacy policies and retention practices apply. This policy must be updated if the map provider, hosting, app packaging, or other services change.</p>
+    </main>
+</body>
+</html>

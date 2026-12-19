@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://unpkg.com https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src https://cdnjs.cloudflare.com https://fonts.gstatic.com; img-src 'self' https: data:; connect-src https://api.ebird.org https://api.inaturalist.org; base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://unpkg.com https://cdnjs.cloudflare.com https://fonts.googleapis.com; font-src https://cdnjs.cloudflare.com https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self' https://api.ebird.org https://api.inaturalist.org; base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Rare Bird Alerts - eBird Notable Observations</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -573,12 +573,12 @@
                            autocomplete="off" spellcheck="false"
                            class="w-full bg-slate-700 border border-slate-600 rounded-lg px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 font-mono">
                     <label class="flex items-center gap-2 text-slate-300 text-sm mt-3">
-                        <input type="checkbox" id="save-api-key-locally" checked class="accent-emerald-500">
+                        <input type="checkbox" id="save-api-key-locally" class="accent-emerald-500">
                         Save key on this browser
                     </label>
                     <p class="text-slate-500 text-xs mt-2" id="api-key-storage-help">
                         <i class="fa-solid fa-lock mr-1"></i>
-                        When unchecked, the key is used only until you close this page. The key is sent to eBird when fetching data.
+                        When unchecked, the key is kept only until this page is reloaded or closed. If saved, it remains in this browser and can be accessed by scripts on this website. The key is sent to eBird when fetching data.
                     </p>
                 </div>
                 
@@ -631,10 +631,10 @@
     <!-- Header -->
     <header class="main-header bg-slate-800/90 backdrop-blur border-b border-slate-700 px-6 py-4 flex items-center justify-between relative" style="overflow: visible; z-index: 9999;">
         <div class="flex items-center gap-4">
-            <img src="rare_birds_assets/logo.jfif" alt="Rare bird logo" class="w-12 h-12 rounded-xl object-cover shadow-lg">
+            <img src="rare_birds_assets/bird-clock.png" alt="Rare bird logo" class="w-12 h-12 object-cover shadow-lg" style="border-radius: 50%;">
             <div>
                 <h1 class="text-xl font-bold text-white"><span id="region-name">Singapore</span> Rare Bird Alerts</h1>
-                <p class="text-slate-400 text-sm">eBird Notable Observations</p>
+                <p class="text-slate-400 text-sm">eBird Notable Observations &middot; <a href="rare-birds-privacy.html" target="_blank" rel="noopener noreferrer">Privacy policy</a></p>
             </div>
         </div>
         
@@ -720,6 +720,7 @@
         </main>
     </div>
     
+    <script src="rare_birds_assets/country-lookup.js"></script>
     <script src="rare_birds_assets/rare-birds.js"></script>
 </body>
 </html>

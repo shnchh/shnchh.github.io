@@ -149,6 +149,24 @@
             }
         }
 
+        let countryBoundariesPromise;
+        let hotspotSearchId = 0;
+
+        function loadCountryBoundaries() {
+            if (!countryBoundariesPromise) {
+                countryBoundariesPromise = fetch('rare_birds_assets/country-boundaries.geojson')
+                    .then(response => {
+                        if (!response.ok) throw new Error(`Country boundaries: ${response.status}`);
+                        return response.json();
+                    })
+                    .catch(error => {
+                        countryBoundariesPromise = null;
+                        throw error;
+                    });
+            }
+            return countryBoundariesPromise;
+        }
+
         // Fetch nearby hotspots from eBird API
         async function fetchNearbyHotspots(lat, lng) {
             const apiKey = getApiKey();
@@ -158,55 +176,47 @@
             }
             
             showHotspotsModal();
+            const searchId = ++hotspotSearchId;
             document.getElementById('hotspots-location-info').textContent = `Searching near ${lat}, ${lng}...`;
             document.getElementById('hotspots-list').innerHTML = '<div class="text-center py-8"><i class="fa-solid fa-spinner fa-spin text-3xl text-slate-400"></i></div>';
-            
-            try {
-                const response = await fetch(
-                    `https://api.ebird.org/v2/ref/hotspot/geo?lat=${lat}&lng=${lng}&dist=25&fmt=json`,
-                    {
-                        headers: {
-                            'X-eBirdApiToken': apiKey
+
+            const [hotspotResult, countryResult] = await Promise.allSettled([
+                (async () => {
+                    const response = await fetch(
+                        `https://api.ebird.org/v2/ref/hotspot/geo?lat=${lat}&lng=${lng}&dist=25&fmt=json`,
+                        {
+                            headers: {
+                                'X-eBirdApiToken': apiKey
+                            }
                         }
+                    );
+
+                    if (!response.ok) {
+                        const errorText = await response.text();
+                        console.error('eBird API error:', response.status, errorText);
+                        throw new Error(`eBird API error: ${response.status}`);
                     }
-                );
-                
-                if (!response.ok) {
-                    const errorText = await response.text();
-                    console.error('eBird API error:', response.status, errorText);
-                    throw new Error(`eBird API error: ${response.status}`);
-                }
-                
-                const hotspots = await response.json();
-                displayHotspots(hotspots, lat, lng);
-                
-            } catch (error) {
-                console.error('Error fetching hotspots:', error);
-                document.getElementById('hotspots-list').innerHTML = `
-                    <div class="bg-red-900/20 border border-red-500/50 rounded-lg p-4 text-red-300">
-                        <i class="fa-solid fa-exclamation-circle mr-2"></i>
-                        <div class="font-semibold mb-2">Failed to fetch hotspots</div>
-                        <div class="text-sm text-red-400">${escapeHtml(error.message)}</div>
-                        <div class="text-xs text-slate-400 mt-2">Check browser console for details</div>
-                    </div>
-                `;
-            }
+
+                    return response.json();
+                })(),
+                loadCountryBoundaries().then(data => findCountryAtPoint(data.features, lat, lng))
+            ]);
+            if (searchId !== hotspotSearchId) return;
+
+            if (hotspotResult.status === 'rejected') console.error('Error fetching hotspots:', hotspotResult.reason);
+            if (countryResult.status === 'rejected') console.error('Error finding country:', countryResult.reason);
+            displayHotspots(
+                hotspotResult.status === 'fulfilled' ? hotspotResult.value : [],
+                lat, lng,
+                countryResult.status === 'fulfilled' ? countryResult.value : null,
+                hotspotResult.status === 'rejected' ? hotspotResult.reason : null,
+                countryResult.status === 'rejected' ? countryResult.reason : null
+            );
         }
         
         // Display hotspots in modal
-        function displayHotspots(hotspots, lat, lng) {
+        function displayHotspots(hotspots, lat, lng, country, hotspotError, countryError) {
             const listDiv = document.getElementById('hotspots-list');
-            
-            if (hotspots.length === 0) {
-                document.getElementById('hotspots-location-info').textContent = `No hotspots found within 25km of this location.`;
-                listDiv.innerHTML = `
-                    <div class="bg-slate-700/50 rounded-lg p-4 text-slate-300 text-center">
-                        <i class="fa-solid fa-map-pin text-4xl text-slate-500 mb-3"></i>
-                        <p>Try clicking a different area or zoom in to a known birding location.</p>
-                    </div>
-                `;
-                return;
-            }
             
             // Calculate distances manually if not provided
             function calculateDistance(lat1, lng1, lat2, lng2) {
@@ -220,75 +230,61 @@
                 return R * c;
             }
             
-            // Add distance to each hotspot
-            hotspots.forEach(hotspot => {
-                if (!hotspot.distance && !hotspot.distanceKm) {
-                    hotspot.calculatedDistance = calculateDistance(
-                        parseFloat(lat), 
-                        parseFloat(lng), 
-                        hotspot.lat, 
-                        hotspot.lng
-                    );
-                } else {
-                    hotspot.calculatedDistance = hotspot.distance || hotspot.distanceKm || 0;
+            // Calculate distances from the selected point and keep only nearby hotspots.
+            const sortedHotspots = hotspots.filter(hotspot => {
+                const latitude = Number(hotspot.lat);
+                const longitude = Number(hotspot.lng);
+                if (hotspot.lat == null || hotspot.lng == null ||
+                    !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+                    Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+                    console.warn('Hotspot has invalid coordinates:', hotspot.locId);
+                    return false;
                 }
-            });
-            
-            // Sort hotspots by distance (closest first)
-            const sortedHotspots = hotspots.sort((a, b) => {
-                return a.calculatedDistance - b.calculatedDistance;
-            });
+                hotspot.calculatedDistance = calculateDistance(parseFloat(lat), parseFloat(lng), latitude, longitude);
+                return hotspot.calculatedDistance <= 25;
+            }).sort((a, b) => a.calculatedDistance - b.calculatedDistance);
             
             // Get current region code
             const currentRegionCode = getRegionCode();
             
-            // Calculate distances for regions/countries
-            const regionsWithDistance = Object.entries(REGION_COORDS).map(([code, data]) => {
-                const distance = calculateDistance(
-                    parseFloat(lat), 
-                    parseFloat(lng), 
-                    data.lat, 
-                    data.lng
-                );
-                return { code, data, distance };
-            }).sort((a, b) => a.distance - b.distance);
-            
-            // Separate current region and other regions
-            const currentRegion = regionsWithDistance.find(r => r.code === currentRegionCode);
-            const otherRegions = regionsWithDistance.filter(r => r.code !== currentRegionCode).slice(0, 4);
-            
-            // Combine current region + 4 nearest others
-            const regionsToShow = currentRegion ? [currentRegion, ...otherRegions] : regionsWithDistance.slice(0, 5);
-            
-            document.getElementById('hotspots-location-info').textContent = `Found ${sortedHotspots.length} hotspot${sortedHotspots.length > 1 ? 's' : ''} within 25km:`;
+            document.getElementById('hotspots-location-info').textContent = hotspotError
+                ? 'Could not load nearby hotspots.'
+                : `Found ${sortedHotspots.length} hotspot${sortedHotspots.length === 1 ? '' : 's'} within 25km:`;
             
             let html = '';
             
-            // Add Countries & Regions section first
-            html += '<div class="px-3 py-2 bg-slate-900/50 text-slate-400 text-xs font-semibold uppercase sticky top-0">Countries & Regions</div>';
-            html += regionsToShow.map(({ code, data, distance }, index) => {
-                const isCurrent = code === currentRegionCode;
+            html += '<div class="px-3 py-2 bg-slate-900/50 text-slate-400 text-xs font-semibold uppercase sticky top-0">Country / Region</div>';
+            if (country) {
+                const isCurrent = country.code === currentRegionCode;
                 const borderColor = isCurrent ? 'border-amber-500' : 'border-slate-600 hover:border-amber-500';
                 const badge = isCurrent ? '<span class="text-xs bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded ml-2">Current</span>' : '';
-                return `
+                html += `
                     <div class="hotspot-item bg-slate-700/50 hover:bg-slate-600/50 rounded-lg p-4 cursor-pointer transition border ${borderColor}"
-                         data-region-code="${escapeHtml(code)}">
+                         data-region-code="${escapeHtml(country.code)}">
                         <div class="flex justify-between items-start gap-3">
                             <div class="flex-1">
-                                <div class="text-white font-medium mb-1 flex items-center">${data.name}${badge}</div>
+                                <div class="text-white font-medium mb-1 flex items-center">${escapeHtml(country.name)}${badge}</div>
                                 <div class="text-slate-400 text-sm flex items-center gap-3">
                                     <span><i class="fa-solid fa-globe mr-1"></i>Country/Region</span>
-                                    <span><i class="fa-solid fa-route mr-1"></i>${distance.toFixed(0)} km away</span>
                                 </div>
                             </div>
-                            <div class="text-slate-500 text-xs font-mono whitespace-nowrap">${code}</div>
+                            <div class="text-slate-500 text-xs font-mono whitespace-nowrap">${escapeHtml(country.code)}</div>
                         </div>
                     </div>
                 `;
-            }).join('');
+            } else {
+                html += `<div class="text-slate-400 text-sm p-4">${countryError
+                    ? `Could not load country boundaries: ${escapeHtml(countryError.message)}`
+                    : 'No country found at this location.'}</div>`;
+            }
             
             // Add Hotspots section
             html += '<div class="px-3 py-2 bg-slate-900/50 text-slate-400 text-xs font-semibold uppercase mt-2 sticky top-0">Nearby Hotspots</div>';
+            if (hotspotError) {
+                html += `<div class="text-red-400 text-sm p-4">Failed to fetch hotspots: ${escapeHtml(hotspotError.message)}</div>`;
+            } else if (sortedHotspots.length === 0) {
+                html += '<div class="text-slate-400 text-sm p-4">No hotspots found within 25km.</div>';
+            }
             html += sortedHotspots.slice(0, 20).map((hotspot, index) => {
                 const distance = hotspot.calculatedDistance.toFixed(1) + ' km';
                 return `
@@ -327,15 +323,15 @@
                 });
             });
             listDiv.querySelectorAll('[data-region-code]').forEach(item => {
-                item.addEventListener('click', () => selectRegion(item.dataset.regionCode));
+                item.addEventListener('click', () => selectRegion(item.dataset.regionCode, country.name));
             });
         }
         
         // Select a region/country
-        function selectRegion(code) {
+        function selectRegion(code, name) {
             hideHotspotsModal();
             setRegionCode(code);
-            document.getElementById('region-name').textContent = REGION_COORDS[code].name;
+            document.getElementById('region-name').textContent = REGION_COORDS[code]?.name || name || code;
             document.getElementById('region-search').value = code;
             updateMapRegion(code);
             if (getApiKey()) {
@@ -399,6 +395,8 @@
         let markers = L.layerGroup().addTo(map);
         let daysFilter = 3;
         let currentRegion = defaultRegion;
+        let liveDataController = null;
+        let liveDataRequestId = 0;
         
         // Days slider
         const slider = document.getElementById('days-slider');
@@ -416,18 +414,21 @@
             renderAlerts();
         });
         
-        // Get coordinates for a location (or use provided lat/lng)
+        // Get coordinates for a location; never invent a map position.
         function getCoords(location, lat, lng) {
-            // Use actual coordinates if provided by API
-            if (lat && lng && !isNaN(lat) && !isNaN(lng)) {
-                return [lat, lng];
+            const latitude = Number(lat);
+            const longitude = Number(lng);
+            if (
+                Number.isFinite(latitude) &&
+                Number.isFinite(longitude) &&
+                latitude >= -90 &&
+                latitude <= 90 &&
+                longitude >= -180 &&
+                longitude <= 180
+            ) {
+                return [latitude, longitude];
             }
-            // Fallback to current region center with small random offset
-            const regionCoords = REGION_COORDS[currentRegion] || REGION_COORDS['SG'];
-            return [
-                regionCoords.lat + (Math.random() - 0.5) * 0.1, 
-                regionCoords.lng + (Math.random() - 0.5) * 0.1
-            ];
+            return null;
         }
         
         // Render filtered alerts
@@ -519,6 +520,7 @@
             // Add markers for each collapsed observation
             collapsed.forEach((alert, idx) => {
                 const coords = getCoords(alert.location, alert.lat, alert.lng);
+                if (!coords) return;
                 
                 // Use the bird's image for the marker
                 const markerImage = safeImageUrl(alert.image);
@@ -680,6 +682,7 @@
             if (!alert) return;
             
             const coords = getCoords(alert.location, alert.lat, alert.lng);
+            if (!coords) return;
             map.flyTo(coords, 15, { duration: 0.8 });
             
             // Find and open the marker popup
@@ -971,6 +974,17 @@
             const text = document.getElementById('fetch-text');
             const listEl = document.getElementById('bird-list');
             const apiKey = getApiKey();
+
+            if (liveDataController) {
+                liveDataController.abort();
+            }
+            liveDataController = new AbortController();
+            const requestId = ++liveDataRequestId;
+            const signal = liveDataController.signal;
+
+            allAlerts = [];
+            window.filteredAlerts = [];
+            markers.clearLayers();
             
             // Show loading state
             btn.disabled = true;
@@ -991,6 +1005,7 @@
                 const response = await fetch(
                     `https://api.ebird.org/v2/data/obs/${regionCode}/recent/notable?back=${back}&detail=full`,
                     {
+                        signal,
                         headers: {
                             'X-eBirdApiToken': apiKey
                         }
@@ -1030,22 +1045,28 @@
                 if (alerts.length > 0) {
                     // Fetch images from iNaturalist
                     await fetchAllSpeciesImages(alerts);
+                    if (requestId !== liveDataRequestId) return;
                     allAlerts = alerts;
                     renderAlerts();
                     text.textContent = 'Refresh';
                 } else {
+                    if (requestId !== liveDataRequestId) return;
                     showFetchError('No notable observations found for this period.');
                 }
                 
             } catch (error) {
+                if (error.name === 'AbortError' || requestId !== liveDataRequestId) return;
                 console.error('Fetch error:', error);
                 showFetchError(error.message || 'Could not fetch eBird data.');
             }
             
             // Reset button
-            btn.disabled = false;
-            btn.classList.remove('opacity-50');
-            icon.className = 'fa-solid fa-sync';
+            if (requestId === liveDataRequestId) {
+                btn.disabled = false;
+                btn.classList.remove('opacity-50');
+                icon.className = 'fa-solid fa-sync';
+                liveDataController = null;
+            }
         }
         
         // Fetch image from iNaturalist for a species
